@@ -1281,10 +1281,30 @@ function confirmarGerarEtiqueta(pedidoId) {
 
 function imprimirEtiquetasAutomatico(nf, totalVolumes, destinatario, municipio, endereco, infoAdicional) {
     let labelsContent = '';
-    const timestamp = new Date().getTime(); // Força o navegador a buscar a imagem nova (ignora cache quebrado)
+    const timestamp = new Date().getTime();
 
     for (let i = 1; i <= totalVolumes; i++) {
-        labelsContent += `<div class='label-container'><div class='logo-container'><img src='/apps/imagens/etiqueta.png?v=${timestamp}' alt='Logo' style='max-width: 100px; max-height: 100px; margin-right: 15px; display: block;'><div><div class='header'>I.R COMÉRCIO E <br>MATERIAIS ELÉTRICOS LTDA</div><div class='cnpj'>CNPJ: 33.149.502/0001-38</div></div></div><div class='nf-volume-container'><div class='nf-volume'>NF: ${nf}</div><div class='volume'>VOLUME: ${i}/${totalVolumes}</div></div><hr><div class='section-title'>DESTINATÁRIO:</div><div class='section'>${destinatario}</div><div class='section'>${endereco}</div>${infoAdicional ? `<div class='section-title additional-info'>LOCAL DE ENTREGA:</div><div class='section'>${infoAdicional}</div>` : ""}</div>`;
+        labelsContent += `<div class='label-container'>
+            <div class='logo-container'>
+                <img src='/apps/imagens/etiqueta.png?v=${timestamp}' alt='Logo' style='max-width: 100px; max-height: 100px; margin-right: 15px; display: block;'>
+                <div>
+                    <div class='header'>I.R COMÉRCIO E <br>MATERIAIS ELÉTRICOS LTDA</div>
+                    <div class='cnpj'>CNPJ: 33.149.502/0001-38</div>
+                </div>
+            </div>
+            <div class='nf-volume-container'>
+                <div class='nf-volume'>NF: ${nf}</div>
+                <div class='volume'>VOLUME: ${i}/${totalVolumes}</div>
+            </div>
+            <hr>
+            <div class='section-title'>DESTINATÁRIO:</div>
+            <div class='section destinatario-text'>${destinatario}</div>
+            <div class='section endereco-text'>${endereco}</div>
+            ${infoAdicional ? `
+                <div class='section-title additional-info'>LOCAL DE ENTREGA:</div>
+                <div class='section local-entrega-text'>${infoAdicional}</div>
+            ` : ""}
+        </div>`;
     }
 
     const printSection = document.createElement('div');
@@ -1299,7 +1319,22 @@ function imprimirEtiquetasAutomatico(nf, totalVolumes, destinatario, municipio, 
             body * { visibility: hidden !important; background: transparent !important; }
             #printSection, #printSection * { visibility: visible !important; }
             #printSection { position: absolute; left: 0; top: 0; width: 100%; margin: 0; padding: 0; display: block !important; }
-            .label-container { width: 96mm; height: 146mm; padding: 2mm; box-sizing: border-box; display: flex; flex-direction: column; justify-content: flex-start; overflow: hidden; page-break-after: always; }
+
+            /* 
+             * A etiqueta agora ocupa o espaço real (sem overflow escondido).
+             * A fonte base aumentou para 12px para não ficar minúscula, 
+             * e o auto-fit só reduz se realmente passar do limite de 146mm.
+             */
+            .label-container {
+                width: 96mm;
+                min-height: 146mm;
+                max-height: 146mm; /* Limite físico da etiqueta */
+                padding: 2mm;
+                box-sizing: border-box;
+                display: block;
+                overflow: hidden; /* Mantém aqui para forçar o auto-fit a agir */
+                page-break-after: always;
+            }
             .logo-container { display: flex; align-items: center; margin-bottom: 10px; }
             .logo-container img { max-width: 100px; max-height: 100px; margin-right: 15px; display: block !important; visibility: visible !important; }
             .header, .cnpj, .section-title { font-weight: bold; margin-bottom: 5px; }
@@ -1308,7 +1343,17 @@ function imprimirEtiquetasAutomatico(nf, totalVolumes, destinatario, municipio, 
             .nf-volume-container { text-align: center; border: 1px solid black; padding: 5px; margin: 10px 0; }
             .nf-volume { font-size: 30px; font-weight: bold; margin-bottom: 2px; }
             .volume { font-size: 20px; font-weight: bold; margin-bottom: 5px; }
-            .section { line-height: 1.2; word-wrap: break-word; margin-top: 2px; }
+            .section {
+                display: block;
+                line-height: 1.2;
+                word-wrap: break-word;
+                overflow-wrap: break-word;
+                white-space: normal;
+                margin-top: 2px;
+                font-size: 12px; /* Fonte base mais legível */
+                max-height: none;
+                overflow: visible;
+            }
             .additional-info { margin-top: 10px; }
             hr { border: none; border-top: 1px solid #000; margin: 10px 0; }
         }
@@ -1327,6 +1372,9 @@ function imprimirEtiquetasAutomatico(nf, totalVolumes, destinatario, municipio, 
         if (printed) return;
         printed = true;
 
+        // Executa o auto-fit APENAS DEPOIS que todo o DOM e imagens estão prontos
+        ajustarTextosEtiqueta(printSection);
+
         window.print();
 
         window.onafterprint = function() {
@@ -1341,7 +1389,6 @@ function imprimirEtiquetasAutomatico(nf, totalVolumes, destinatario, municipio, 
     if (totalImages === 0) {
         setTimeout(triggerPrint, 100);
     } else {
-        // Trava de segurança: se demorar mais de 2s, imprime de qualquer jeito
         const fallbackTimer = setTimeout(triggerPrint, 2000);
 
         images.forEach(img => {
@@ -1362,13 +1409,59 @@ function imprimirEtiquetasAutomatico(nf, totalVolumes, destinatario, municipio, 
                 img.onerror = () => {
                     loaded++;
                     if (loaded === totalImages) {
-                        clearTimeout(fallbackTimer);
-                        setTimeout(triggerPrint, 100);
+                    clearTimeout(fallbackTimer);
+                    setTimeout(triggerPrint, 100);
                     }
                 };
             }
         });
     }
+}
+
+// ─── AUTO-FIT VERTICAL DO TEXTO NA ETIQUETA ─────────────────────────────────
+// Reduz a fonte (se necessário) para o texto caber sem cortes verticais.
+function ajustarTextosEtiqueta(printSection) {
+    if (!printSection) return;
+
+    const FONT_MAX = 12;  // Tamanho base legível
+    const FONT_MIN = 7;   // Mínimo aceitável
+    const STEP = 0.5;
+
+    printSection.querySelectorAll('.label-container').forEach(label => {
+        // Os campos que podem crescer e estourar o limite vertical
+        const campos = label.querySelectorAll('.local-entrega-text, .endereco-text, .destinatario-text');
+        const alturaMaximaLabel = label.clientHeight;
+
+        campos.forEach(campo => {
+            let size = FONT_MAX;
+            campo.style.fontSize = size + 'px';
+
+            // Mede o scrollHeight real forçando o reflow
+            void label.offsetHeight;
+
+            // Se o conteúdo total da etiqueta passar da altura física, reduz a fonte
+            let tentativas = 0;
+            while (label.scrollHeight > alturaMaximaLabel && size > FONT_MIN && tentativas < 50) {
+                size -= STEP;
+                campo.style.fontSize = size + 'px';
+                void label.offsetHeight; // força reflow
+                tentativas++;
+            }
+
+            // Se ainda não couber (texto gigante), quebra as palavras
+            if (label.scrollHeight > alturaMaximaLabel) {
+                campo.style.wordBreak = 'break-all';
+                campo.style.overflowWrap = 'anywhere';
+                
+                while (label.scrollHeight > alturaMaximaLabel && size > 5 && tentativas < 100) {
+                    size -= STEP;
+                    campo.style.fontSize = size + 'px';
+                    void label.offsetHeight;
+                    tentativas++;
+                }
+            }
+        });
+    });
 }
 
 // ─── EXCLUIR ─────────────────────────────────────────────────────────────────
