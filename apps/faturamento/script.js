@@ -1281,30 +1281,10 @@ function confirmarGerarEtiqueta(pedidoId) {
 
 function imprimirEtiquetasAutomatico(nf, totalVolumes, destinatario, municipio, endereco, infoAdicional) {
     let labelsContent = '';
-    const timestamp = new Date().getTime();
+    const timestamp = new Date().getTime(); // Força o navegador a buscar a imagem nova (ignora cache quebrado)
 
     for (let i = 1; i <= totalVolumes; i++) {
-        labelsContent += `<div class='label-container'>
-            <div class='logo-container'>
-                <img src='/apps/imagens/etiqueta.png?v=${timestamp}' alt='Logo' style='max-width: 100px; max-height: 100px; margin-right: 15px; display: block;'>
-                <div>
-                    <div class='header'>I.R COMÉRCIO E <br>MATERIAIS ELÉTRICOS LTDA</div>
-                    <div class='cnpj'>CNPJ: 33.149.502/0001-38</div>
-                </div>
-            </div>
-            <div class='nf-volume-container'>
-                <div class='nf-volume'>NF: ${nf}</div>
-                <div class='volume'>VOLUME: ${i}/${totalVolumes}</div>
-            </div>
-            <hr>
-            <div class='section-title'>DESTINATÁRIO:</div>
-            <div class='section destinatario-text'>${destinatario}</div>
-            <div class='section endereco-text'>${endereco}</div>
-            ${infoAdicional ? `
-                <div class='section-title additional-info'>LOCAL DE ENTREGA:</div>
-                <div class='section local-entrega-text'>${infoAdicional}</div>
-            ` : ""}
-        </div>`;
+        labelsContent += `<div class='label-container'><div class='logo-container'><img src='/apps/imagens/etiqueta.png?v=${timestamp}' alt='Logo' style='max-width: 100px; max-height: 100px; margin-right: 15px; display: block;'><div><div class='header'>I.R COMÉRCIO E <br>MATERIAIS ELÉTRICOS LTDA</div><div class='cnpj'>CNPJ: 33.149.502/0001-38</div></div></div><div class='nf-volume-container'><div class='nf-volume'>NF: ${nf}</div><div class='volume'>VOLUME: ${i}/${totalVolumes}</div></div><hr><div class='section-title'>DESTINATÁRIO:</div><div class='section'>${destinatario}</div><div class='section'>${endereco}</div>${infoAdicional ? `<div class='section-title additional-info'>LOCAL DE ENTREGA:</div><div class='section'>${infoAdicional}</div>` : ""}</div>`;
     }
 
     const printSection = document.createElement('div');
@@ -1319,18 +1299,7 @@ function imprimirEtiquetasAutomatico(nf, totalVolumes, destinatario, municipio, 
             body * { visibility: hidden !important; background: transparent !important; }
             #printSection, #printSection * { visibility: visible !important; }
             #printSection { position: absolute; left: 0; top: 0; width: 100%; margin: 0; padding: 0; display: block !important; }
-
-            /* Container: block (não flex) para o scrollHeight medir o conteúdo real.
-               min-height em vez de height fixo + overflow visível = nunca corta. */
-            .label-container {
-                width: 96mm;
-                min-height: 146mm;
-                padding: 2mm;
-                box-sizing: border-box;
-                display: block;
-                overflow: visible;
-                page-break-after: always;
-            }
+            .label-container { width: 96mm; height: 146mm; padding: 2mm; box-sizing: border-box; display: flex; flex-direction: column; justify-content: flex-start; overflow: hidden; page-break-after: always; }
             .logo-container { display: flex; align-items: center; margin-bottom: 10px; }
             .logo-container img { max-width: 100px; max-height: 100px; margin-right: 15px; display: block !important; visibility: visible !important; }
             .header, .cnpj, .section-title { font-weight: bold; margin-bottom: 5px; }
@@ -1339,17 +1308,7 @@ function imprimirEtiquetasAutomatico(nf, totalVolumes, destinatario, municipio, 
             .nf-volume-container { text-align: center; border: 1px solid black; padding: 5px; margin: 10px 0; }
             .nf-volume { font-size: 30px; font-weight: bold; margin-bottom: 2px; }
             .volume { font-size: 20px; font-weight: bold; margin-bottom: 5px; }
-            .section {
-                display: block;
-                line-height: 1.15;
-                word-wrap: break-word;
-                overflow-wrap: break-word;
-                white-space: normal;
-                margin-top: 2px;
-                font-size: 11px;
-                max-height: none;
-                overflow: visible;
-            }
+            .section { line-height: 1.2; word-wrap: break-word; margin-top: 2px; }
             .additional-info { margin-top: 10px; }
             hr { border: none; border-top: 1px solid #000; margin: 10px 0; }
         }
@@ -1357,9 +1316,6 @@ function imprimirEtiquetasAutomatico(nf, totalVolumes, destinatario, municipio, 
 
     document.head.appendChild(style);
     document.body.appendChild(printSection);
-
-    // ⬇️ AUTO-FIT: reduz a fonte até o texto caber verticalmente na etiqueta
-    ajustarTextosEtiqueta(printSection);
 
     // Aguarda a imagem carregar para não imprimir em branco
     const images = printSection.querySelectorAll('img');
@@ -1370,9 +1326,6 @@ function imprimirEtiquetasAutomatico(nf, totalVolumes, destinatario, municipio, 
     const triggerPrint = () => {
         if (printed) return;
         printed = true;
-
-        // Recalcula o auto-fit logo antes de imprimir (garante fonte ajustada)
-        try { ajustarTextosEtiqueta(printSection); } catch (e) {}
 
         window.print();
 
@@ -1388,6 +1341,7 @@ function imprimirEtiquetasAutomatico(nf, totalVolumes, destinatario, municipio, 
     if (totalImages === 0) {
         setTimeout(triggerPrint, 100);
     } else {
+        // Trava de segurança: se demorar mais de 2s, imprime de qualquer jeito
         const fallbackTimer = setTimeout(triggerPrint, 2000);
 
         images.forEach(img => {
@@ -1415,80 +1369,6 @@ function imprimirEtiquetasAutomatico(nf, totalVolumes, destinatario, municipio, 
             }
         });
     }
-}
-
-// ─── AUTO-FIT VERTICAL DO TEXTO NA ETIQUETA ─────────────────────────────────
-// Mede o espaço vertical restante dentro da etiqueta (após logo, NF/volume,
-// destinatário e endereço) e reduz a fonte do campo LOCAL DE ENTREGA até
-// que o texto caiba inteiro. Fallback: quebra palavras longas e continua
-// reduzindo até 5px.
-function ajustarTextosEtiqueta(printSection) {
-    if (!printSection) return;
-
-    const FONT_MAX = 11;  // px — tamanho inicial
-    const FONT_MIN = 6;   // px — mínimo legível
-    const STEP = 0.5;
-
-    printSection.querySelectorAll('.label-container').forEach(label => {
-        // Calcula altura útil da etiqueta (descontando padding)
-        const cs = window.getComputedStyle(label);
-        const padTop = parseFloat(cs.paddingTop) || 0;
-        const padBottom = parseFloat(cs.paddingBottom) || 0;
-        const alturaUtil = label.clientHeight - padTop - padBottom;
-
-        // Campos que devem se ajustar (prioridade: local de entrega)
-        const campos = label.querySelectorAll('.local-entrega-text, .endereco-text, .destinatario-text');
-
-        campos.forEach(campo => {
-            // Reinicia estado
-            campo.style.fontSize = FONT_MAX + 'px';
-            campo.style.lineHeight = '1.15';
-            campo.style.wordBreak = 'normal';
-            campo.style.overflowWrap = 'break-word';
-            campo.style.overflow = 'visible';
-            campo.style.maxHeight = 'none';
-            campo.style.height = 'auto';
-
-            // Espaço disponível = altura útil - posição superior do campo dentro do label
-            // O offsetTop já conta tudo que vem ANTES (logo, NF, destinatário, etc.)
-            const offsetTopCampo = campo.offsetTop - padTop;
-            const espacoDisponivel = alturaUtil - offsetTopCampo;
-
-            let size = FONT_MAX;
-            let tentativas = 0;
-
-            // Loop 1: reduz fonte mantendo quebra normal
-            while (tentativas < 60 && size > FONT_MIN) {
-                campo.style.fontSize = size + 'px';
-                void campo.offsetHeight; // força reflow
-
-                if (campo.scrollHeight <= espacoDisponivel) break;
-
-                size -= STEP;
-                tentativas++;
-            }
-
-            // Loop 2: se ainda não coube, quebra palavras longas e continua reduzindo
-            if (campo.scrollHeight > espacoDisponivel) {
-                campo.style.wordBreak = 'break-all';
-                campo.style.overflowWrap = 'anywhere';
-                campo.style.hyphens = 'auto';
-
-                while (tentativas < 100 && size > 5) {
-                    campo.style.fontSize = size + 'px';
-                    void campo.offsetHeight;
-                    if (campo.scrollHeight <= espacoDisponivel) break;
-                    size -= STEP;
-                    tentativas++;
-                }
-            }
-
-            // Garantia final — nada de corte silencioso
-            campo.style.overflow = 'visible';
-            campo.style.maxHeight = 'none';
-            campo.style.height = 'auto';
-        });
-    });
 }
 
 // ─── EXCLUIR ─────────────────────────────────────────────────────────────────
