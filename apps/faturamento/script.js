@@ -406,7 +406,6 @@ function preencherDadosClienteCompleto(cnpj) {
             container.appendChild(tr);
             calcularValorItem(itemCounter);
         });
-        atualizarQuantidadeTotalAutomatica();
         calcularTotais();
     }
     document.getElementById('cnpjSuggestions').style.display = 'none';
@@ -436,7 +435,7 @@ function buildItemRow(counter, item, index) {
             </select>
         </td>
         <td>
-            <input type="number" id="quantidade-${counter}" value="${it.quantidade || ''}" min="0" step="1" onchange="calcularValorItem(${counter}); verificarEstoque(${counter}); atualizarQuantidadeTotalAutomatica();" oninput="atualizarQuantidadeTotalAutomatica();">
+            <input type="number" id="quantidade-${counter}" value="${it.quantidade || ''}" min="0" step="1" onchange="calcularValorItem(${counter}); verificarEstoque(${counter});">
         </td>
         <td>
             <input type="number" id="valorUnitario-${counter}" value="${it.valorUnitario || ''}" min="0" step="0.01" placeholder="0.00" onchange="calcularValorItem(${counter})">
@@ -654,7 +653,6 @@ function resetForm() {
     document.getElementById('itemsContainer').innerHTML = '';
     itemCounter = 0;
     addItem();
-    atualizarQuantidadeTotalAutomatica();
 }
 
 function switchTab(tabId) {
@@ -696,7 +694,6 @@ function addItem() {
     tr.id = `item-${itemCounter}`;
     tr.innerHTML = buildItemRow(itemCounter, {}, itemCounter - 1);
     container.appendChild(tr);
-    atualizarQuantidadeTotalAutomatica();
 }
 
 function removeItem(id) {
@@ -704,7 +701,6 @@ function removeItem(id) {
     if (item) {
         item.remove();
         calcularTotais();
-        atualizarQuantidadeTotalAutomatica();
     }
 }
 
@@ -775,25 +771,6 @@ function getItems() {
     });
     return items;
 }
-
-// ─── QUANTIDADE TOTAL AUTOMÁTICA ─────────────────────────────────────────────
-function atualizarQuantidadeTotalAutomatica() {
-    const totalInput = document.getElementById('quantidade');
-    if (!totalInput) return;
-    const modal = document.getElementById('formModal') || document;
-    const fields = Array.from(modal.querySelectorAll('input[id^="quantidade-"]'));
-    const sum = fields.reduce((n, el) => {
-        const v = Number(String(el.value || '').replace(',', '.'));
-        return n + (Number.isFinite(v) ? v : 0);
-    }, 0);
-    totalInput.value = String(sum);
-}
-document.addEventListener('input', e => {
-    if (e.target && (/^quantidade-/.test(e.target.id || ''))) atualizarQuantidadeTotalAutomatica();
-});
-document.addEventListener('change', e => {
-    if (e.target && (/^quantidade-/.test(e.target.id || ''))) atualizarQuantidadeTotalAutomatica();
-});
 
 // ─── SALVAR ──────────────────────────────────────────────────────────────────
 async function savePedido() {
@@ -925,7 +902,6 @@ async function editPedido(id) {
             container.appendChild(tr);
         });
     }
-    atualizarQuantidadeTotalAutomatica();
     calcularTotais();
 
     activateTab(0);
@@ -1270,7 +1246,8 @@ function confirmarGerarEtiqueta(pedidoId) {
     const pedido = pedidos.find(p => p.id === pedidoId);
     if (!pedido) return;
 
-    let totalVolumes = parseInt(pedido.quantidade) || 1; // Fallback seguro
+    // USA O CAMPO 'VOLUMES' PARA A ETIQUETA
+    let totalVolumes = parseInt(pedido.volumes) || 1; 
 
     let municipio = '';
     const enderecoPartes = (pedido.endereco || '').split(',');
@@ -1320,19 +1297,14 @@ function imprimirEtiquetasAutomatico(nf, totalVolumes, destinatario, municipio, 
             #printSection, #printSection * { visibility: visible !important; }
             #printSection { position: absolute; left: 0; top: 0; width: 100%; margin: 0; padding: 0; display: block !important; }
 
-            /* 
-             * A etiqueta agora ocupa o espaço real (sem overflow escondido).
-             * A fonte base aumentou para 12px para não ficar minúscula, 
-             * e o auto-fit só reduz se realmente passar do limite de 146mm.
-             */
             .label-container {
                 width: 96mm;
                 min-height: 146mm;
-                max-height: 146mm; /* Limite físico da etiqueta */
+                max-height: 146mm; 
                 padding: 2mm;
                 box-sizing: border-box;
                 display: block;
-                overflow: hidden; /* Mantém aqui para forçar o auto-fit a agir */
+                overflow: hidden; 
                 page-break-after: always;
             }
             .logo-container { display: flex; align-items: center; margin-bottom: 10px; }
@@ -1350,7 +1322,7 @@ function imprimirEtiquetasAutomatico(nf, totalVolumes, destinatario, municipio, 
                 overflow-wrap: break-word;
                 white-space: normal;
                 margin-top: 2px;
-                font-size: 12px; /* Fonte base mais legível */
+                font-size: 12px; 
                 max-height: none;
                 overflow: visible;
             }
@@ -1402,8 +1374,8 @@ function imprimirEtiquetasAutomatico(nf, totalVolumes, destinatario, municipio, 
                 img.onload = () => {
                     loaded++;
                     if (loaded === totalImages) {
-                        clearTimeout(fallbackTimer);
-                        setTimeout(triggerPrint, 100);
+                    clearTimeout(fallbackTimer);
+                    setTimeout(triggerPrint, 100);
                     }
                 };
                 img.onerror = () => {
