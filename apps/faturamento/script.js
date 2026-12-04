@@ -22,6 +22,14 @@ const tabs = ['tab-geral', 'tab-faturamento', 'tab-itens', 'tab-entrega', 'tab-t
 const ROLES_CHECKBOX = ['administrador', 'financeiro'];
 const NAMES_CHECKBOX = [];
 
+// Função para gerar um UUID v4 válido no navegador
+function gerarUUID() {
+    return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, function(c) {
+        const r = Math.random() * 16 | 0, v = c === 'x' ? r : (r & 0x3 | 0x8);
+        return v.toString(16);
+    });
+}
+
 function detectResponsavelFromUser() {
     if (!currentUser) return '';
     const fullName = (currentUser.name || currentUser.nome || currentUser.username || '').trim();
@@ -828,7 +836,11 @@ async function savePedido() {
         ultima_atualizacao: new Date().toISOString()
     };
     
+    // ADICIONA O CÓDIGO E O UUID
     pedido.codigo = document.getElementById('codigo').value.trim();
+    if (!editingId) {
+        pedido.id = gerarUUID(); // Gera o UUID para não dar erro de null no banco
+    }
 
     if (items.length > 0) pedido.items = items;
     if (userCanToggleEmissao()) {
@@ -854,12 +866,11 @@ async function savePedido() {
             const errorText = await response.text();
             console.error('❌ Erro do servidor:', errorText);
             
-            // PROTEÇÃO CONTRA DUPLICIDADE (RACE CONDITION)
+            // PROTEÇÃO CONTRA DUPLICIDADE DE CÓDIGO (RACE CONDITION)
             if (!editingId) {
                 showMessage('Conflito de código! Outro usuário salvou este pedido. O código foi atualizado, clique em Salvar novamente.', 'warning');
-                await loadPedidos(); // Recarrega a lista global
+                await loadPedidos();
                 
-                // Calcula o novo próximo código e atualiza na tela
                 let novoCodigo = 1;
                 if (pedidos.length > 0) {
                     const codigos = pedidos.map(p => parseInt(p.codigo)).filter(c => !isNaN(c));
