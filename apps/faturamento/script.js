@@ -785,6 +785,15 @@ async function savePedido() {
     const endereco = document.getElementById('endereco').value.trim();
     const vendedor = document.getElementById('vendedor').value.trim();
     const items = getItems();
+
+    // VALIDAÇÃO DA QUANTIDADE TOTAL
+    const quantidadeTotal = document.getElementById('quantidade').value;
+    if (!quantidadeTotal || Number(quantidadeTotal) <= 0) {
+        showMessage('Por favor, preencha a Quantidade Total!', 'error');
+        activateTab(2); // Vai para a aba de Itens
+        return;
+    }
+
     if (!cnpj || !razaoSocial || !endereco) {
         showMessage(window.IR ? IR.ERRO_CAMPOS_OBRIGATORIOS : 'Verifique se todas as informações obrigatórias estão preenchidas', 'error');
         return;
@@ -800,7 +809,7 @@ async function savePedido() {
         documento: document.getElementById('documento').value.trim(),
         valor_total: document.getElementById('valorTotalPedido').value,
         peso: document.getElementById('peso').value,
-        quantidade: document.getElementById('quantidade').value,
+        quantidade: Number(quantidadeTotal), // Converte para número para a API
         volumes: document.getElementById('volumes').value,
         local_entrega: document.getElementById('localEntrega').value.trim(),
         setor: document.getElementById('setor').value.trim(),
