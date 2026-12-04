@@ -619,7 +619,6 @@ async function openFormModal() {
     if (btnSaveEl) btnSaveEl.textContent = 'Salvar';
     resetForm();
 
-    // LÓGICA PARA CALCULAR O PRÓXIMO CÓDIGO AUTOMATICAMENTE
     let proximoCodigo = 1;
     if (pedidos.length > 0) {
         const codigos = pedidos.map(p => parseInt(p.codigo)).filter(c => !isNaN(c));
@@ -795,11 +794,10 @@ async function savePedido() {
     const vendedor = document.getElementById('vendedor').value.trim();
     const items = getItems();
 
-    // VALIDAÇÃO DA QUANTIDADE TOTAL
     const quantidadeTotal = document.getElementById('quantidade').value;
     if (!quantidadeTotal || Number(quantidadeTotal) <= 0) {
         showMessage('Por favor, preencha a Quantidade Total!', 'error');
-        activateTab(2); // Vai para a aba de Itens
+        activateTab(2);
         return;
     }
 
@@ -830,7 +828,6 @@ async function savePedido() {
         ultima_atualizacao: new Date().toISOString()
     };
     
-    // PEGA O CÓDIGO PARA ENVIAR (TANTO NA CRIAÇÃO QUANTO NA EDIÇÃO)
     pedido.codigo = document.getElementById('codigo').value.trim();
 
     if (items.length > 0) pedido.items = items;
@@ -852,11 +849,29 @@ async function savePedido() {
             headers: { 'Content-Type': 'application/json', 'X-Session-Token': sessionToken },
             body: JSON.stringify(pedido)
         });
+        
         if (!response.ok) {
             const errorText = await response.text();
             console.error('❌ Erro do servidor:', errorText);
+            
+            // PROTEÇÃO CONTRA DUPLICIDADE (RACE CONDITION)
+            if (!editingId) {
+                showMessage('Conflito de código! Outro usuário salvou este pedido. O código foi atualizado, clique em Salvar novamente.', 'warning');
+                await loadPedidos(); // Recarrega a lista global
+                
+                // Calcula o novo próximo código e atualiza na tela
+                let novoCodigo = 1;
+                if (pedidos.length > 0) {
+                    const codigos = pedidos.map(p => parseInt(p.codigo)).filter(c => !isNaN(c));
+                    if (codigos.length > 0) novoCodigo = Math.max(...codigos) + 1;
+                }
+                document.getElementById('codigo').value = novoCodigo;
+                return; // Para o fluxo e espera o usuário clicar em salvar de novo
+            }
+            
             throw new Error('Erro ao salvar pedido');
         }
+        
         const wasEditing = !!editingId;
         const savedData = await response.json().catch(() => null);
         const savedCodigo = savedData?.codigo || pedido.codigo || '';
@@ -865,7 +880,7 @@ async function savePedido() {
         showMessage(wasEditing ? `Pedido ${pedido.codigo} atualizado` : `Pedido ${savedCodigo} registrado`, 'success');
     } catch (error) {
         console.error('Erro ao salvar:', error);
-        showMessage('Erro ao salvar pedido!', 'error');
+        showMessage('Erro ao salvar pedido! Verifique a conexão.', 'error');
     }
 }
 
@@ -1236,7 +1251,6 @@ function showNFModal(pedidoId) {
     if (existing) existing.remove();
     const pedidoRef = pedidos.find(p => p.id === pedidoId);
 
-    // CORREÇÃO: Converte para String antes de usar o replace
     const nfExistente = pedidoRef?.numero_nf ? String(pedidoRef.numero_nf).replace(/"/g, '&quot;') : '';
 
     const modalHTML = `
@@ -1267,7 +1281,6 @@ function confirmarGerarEtiqueta(pedidoId) {
     const pedido = pedidos.find(p => p.id === pedidoId);
     if (!pedido) return;
 
-    // USA O CAMPO 'VOLUMES' PARA A ETIQUETA
     let totalVolumes = parseInt(pedido.volumes) || 1; 
 
     let municipio = '';
@@ -1355,7 +1368,6 @@ function imprimirEtiquetasAutomatico(nf, totalVolumes, destinatario, municipio, 
     document.head.appendChild(style);
     document.body.appendChild(printSection);
 
-    // Aguarda a imagem carregar para não imprimir em branco
     const images = printSection.querySelectorAll('img');
     let loaded = 0;
     const totalImages = images.length;
@@ -1365,7 +1377,6 @@ function imprimirEtiquetasAutomatico(nf, totalVolumes, destinatario, municipio, 
         if (printed) return;
         printed = true;
 
-        // Executa o auto-fit APENAS DEPOIS que todo o DOM e imagens estão prontos
         ajustarTextosEtiqueta(printSection);
 
         window.print();
@@ -1412,16 +1423,14 @@ function imprimirEtiquetasAutomatico(nf, totalVolumes, destinatario, municipio, 
 }
 
 // ─── AUTO-FIT VERTICAL DO TEXTO NA ETIQUETA ─────────────────────────────────
-// Reduz a fonte (se necessário) para o texto caber sem cortes verticais.
 function ajustarTextosEtiqueta(printSection) {
     if (!printSection) return;
 
-    const FONT_MAX = 12;  // Tamanho base legível
-    const FONT_MIN = 7;   // Mínimo aceitável
+    const FONT_MAX = 12; 
+    const FONT_MIN = 7;  
     const STEP = 0.5;
 
     printSection.querySelectorAll('.label-container').forEach(label => {
-        // Os campos que podem crescer e estourar o limite vertical
         const campos = label.querySelectorAll('.local-entrega-text, .endereco-text, .destinatario-text');
         const alturaMaximaLabel = label.clientHeight;
 
@@ -1429,19 +1438,16 @@ function ajustarTextosEtiqueta(printSection) {
             let size = FONT_MAX;
             campo.style.fontSize = size + 'px';
 
-            // Mede o scrollHeight real forçando o reflow
             void label.offsetHeight;
 
-            // Se o conteúdo total da etiqueta passar da altura física, reduz a fonte
             let tentativas = 0;
             while (label.scrollHeight > alturaMaximaLabel && size > FONT_MIN && tentativas < 50) {
                 size -= STEP;
                 campo.style.fontSize = size + 'px';
-                void label.offsetHeight; // força reflow
+                void label.offsetHeight; 
                 tentativas++;
             }
 
-            // Se ainda não couber (texto gigante), quebra as palavras
             if (label.scrollHeight > alturaMaximaLabel) {
                 campo.style.wordBreak = 'break-all';
                 campo.style.overflowWrap = 'anywhere';
