@@ -619,7 +619,16 @@ async function openFormModal() {
     if (btnSaveEl) btnSaveEl.textContent = 'Salvar';
     resetForm();
 
-    document.getElementById('codigo').value = '';
+    // LÓGICA PARA CALCULAR O PRÓXIMO CÓDIGO AUTOMATICAMENTE
+    let proximoCodigo = 1;
+    if (pedidos.length > 0) {
+        const codigos = pedidos.map(p => parseInt(p.codigo)).filter(c => !isNaN(c));
+        if (codigos.length > 0) {
+            proximoCodigo = Math.max(...codigos) + 1;
+        }
+    }
+    document.getElementById('codigo').value = proximoCodigo;
+
     document.getElementById('dataRegistro').value = getDataAtual();
     const responsavelAuto = detectResponsavelFromUser();
     const responsavelInput = document.getElementById('responsavel');
@@ -809,7 +818,7 @@ async function savePedido() {
         documento: document.getElementById('documento').value.trim(),
         valor_total: document.getElementById('valorTotalPedido').value,
         peso: document.getElementById('peso').value,
-        quantidade: Number(quantidadeTotal), // Converte para número para a API
+        quantidade: Number(quantidadeTotal),
         volumes: document.getElementById('volumes').value,
         local_entrega: document.getElementById('localEntrega').value.trim(),
         setor: document.getElementById('setor').value.trim(),
@@ -820,6 +829,10 @@ async function savePedido() {
         atualizado_por: (currentUser && (currentUser.name || currentUser.username) ? String(currentUser.name || currentUser.username).trim().split(/\s+/)[0].toUpperCase() : ''),
         ultima_atualizacao: new Date().toISOString()
     };
+    
+    // PEGA O CÓDIGO PARA ENVIAR (TANTO NA CRIAÇÃO QUANTO NA EDIÇÃO)
+    pedido.codigo = document.getElementById('codigo').value.trim();
+
     if (items.length > 0) pedido.items = items;
     if (userCanToggleEmissao()) {
         const numeroNFInput = document.getElementById('numeroNF');
@@ -829,9 +842,8 @@ async function savePedido() {
         pedido.responsavel = responsavel;
         pedido.status = 'pendente';
         pedido.data_registro = getDataLocalISO();
-    } else {
-        pedido.codigo = document.getElementById('codigo').value.trim();
     }
+    
     try {
         const url = editingId ? `${API_URL}/pedidos/${editingId}` : `${API_URL}/pedidos`;
         const method = editingId ? 'PATCH' : 'POST';
