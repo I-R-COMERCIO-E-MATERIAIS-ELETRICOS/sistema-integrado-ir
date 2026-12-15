@@ -23,6 +23,20 @@ document.addEventListener('DOMContentLoaded', () => {
     verificarAutenticacao();
 });
 
+// ─── LEITURA ROBUSTA DE CAMPOS ───────────────────────────────────────────────
+// Aceita variações que o backend pode retornar
+function getNumeroCotacao(c) {
+    if (!c) return '';
+    return String(
+        c.numeroCotacao || c.numerocotacao || c.numero_cotacao ||
+        c.numeroCot || c.nCotacao || ''
+    ).trim();
+}
+function getDocumento(c) {
+    if (!c) return '';
+    return String(c.documento || c.doc || '').trim();
+}
+
 async function verificarAutenticacao() {
     const urlParams = new URLSearchParams(window.location.search);
     const tokenFromUrl = urlParams.get('sessionToken');
@@ -206,7 +220,7 @@ function renderTable() {
     if (!container) return;
 
     if (isLoading && cotacoes.length === 0) {
-        container.innerHTML = `<tr><td colspan="9" style="text-align:center;padding:2rem;">Carregando...</td></tr>`;
+        container.innerHTML = `<tr><td colspan="10" style="text-align:center;padding:2rem;">Carregando...</td></tr>`;
         return;
     }
 
@@ -220,8 +234,8 @@ function renderTable() {
         filtered = filtered.filter(c =>
             (c.transportadora || '').toLowerCase().includes(search) ||
             (c.destino || '').toLowerCase().includes(search) ||
-            (c.documento || '').toLowerCase().includes(search) ||
-            (c.numeroCotacao || '').toLowerCase().includes(search) ||
+            getDocumento(c).toLowerCase().includes(search) ||
+            getNumeroCotacao(c).toLowerCase().includes(search) ||
             (c.responsavel || '').toLowerCase().includes(search)
         );
     }
@@ -232,12 +246,14 @@ function renderTable() {
 
     if (filtered.length === 0) {
         if (currentFetchController) return;
-        container.innerHTML = `<tr><td colspan="9" style="text-align:center;padding:2rem;">Nenhuma cotação encontrada</td></tr>`;
+        container.innerHTML = `<tr><td colspan="10" style="text-align:center;padding:2rem;">Nenhuma cotação encontrada</td></tr>`;
         return;
     }
 
     container.innerHTML = filtered.map(c => {
         const aprovada = c.negocioFechado === true;
+        const numCot = getNumeroCotacao(c);
+        const doc = getDocumento(c);
         return `<tr data-id="${c.id}" class="${aprovada ? 'row-fechada' : ''}" style="cursor:pointer;" onclick="viewCotacao(${c.id})">
             <td class="col-checkbox" style="text-align:center;">
                 <div class="checkbox-wrapper">
@@ -249,7 +265,8 @@ function renderTable() {
             <td class="col-data">${formatarData(c.dataCotacao)}</td>
             <td class="col-transportadora"><strong>${c.transportadora || '-'}</strong></td>
             <td class="col-destino">${c.destino || '-'}</td>
-            <td class="col-documento">${c.documento || c.numeroCotacao || '-'}</td>
+            <td class="col-documento">${doc || '-'}</td>
+            <td class="col-numero-cotacao"><strong>${numCot || '-'}</strong></td>
             <td class="col-valor">${c.valorFrete ? formatarMoeda(c.valorFrete) : '-'}</td>
             <td class="col-alerta" style="text-align:center;">${parseObs(c).length ? `<button type="button" class="action-btn alert-icon" onclick="event.stopPropagation();abrirObservacoes(${c.id})" title="Ver observações" aria-label="Ver observações"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg></button>` : ''}</td>
             <td class="col-acoes" onclick="event.stopPropagation()">
@@ -331,7 +348,7 @@ async function toggleStatus(id, checked) {
 function showDeleteModal(id) {
     pendingDeleteId = id;
     const c = cotacoes.find(x => x.id === id);
-    const doc = c ? (c.documento || c.numeroCotacao || `#${id}`) : '';
+    const doc = c ? (getDocumento(c) || getNumeroCotacao(c) || `#${id}`) : '';
     document.getElementById('deleteModalMessage').textContent = `Tem certeza que deseja excluir a cotação ${doc}?`;
     document.getElementById('deleteModal').classList.add('show');
 
@@ -410,8 +427,8 @@ function editCotacao(id) {
     document.getElementById('dataCotacao').value = c.dataCotacao || '';
     document.getElementById('transportadora').value = c.transportadora || '';
     document.getElementById('destino').value = c.destino || '';
-    document.getElementById('documento').value = c.documento || '';
-    document.getElementById('numeroCotacao').value = c.numeroCotacao || '';
+    document.getElementById('documento').value = getDocumento(c);
+    document.getElementById('numeroCotacao').value = getNumeroCotacao(c);
     document.getElementById('valorFrete').value = c.valorFrete || '';
     document.getElementById('previsaoEntrega').value = c.previsaoEntrega || '';
     document.getElementById('responsavel').value = c.responsavel || '';
@@ -425,29 +442,39 @@ function editCotacao(id) {
     switchFormTab('form-tab-geral');
 }
 
+// Leitura defensiva de campos do formulário
+function getFieldValue(id) {
+    const el = document.getElementById(id);
+    if (!el) return '';
+    return String(el.value || '').trim();
+}
+
 async function saveCotacao() {
-    const transportadora = document.getElementById('transportadora').value.trim();
-    const destino = document.getElementById('destino').value.trim();
+    const transportadora = getFieldValue('transportadora');
     if (!transportadora) {
         switchFormTab('form-tab-transportadora');
         showMessage(window.IR ? IR.ERRO_CAMPOS_OBRIGATORIOS : 'Verifique se todas as informações obrigatórias estão preenchidas', 'error');
         return;
     }
+
+    const numeroCotacaoValue = getFieldValue('numeroCotacao');
+
     const payload = {
-        dataCotacao: document.getElementById('dataCotacao').value,
+        dataCotacao: getFieldValue('dataCotacao'),
         transportadora,
-        destino,
-        documento: document.getElementById('documento').value.trim(),
-        numeroCotacao: document.getElementById('numeroCotacao').value.trim(),
-        valorFrete: parseFloat(document.getElementById('valorFrete').value) || null,
-        previsaoEntrega: document.getElementById('previsaoEntrega').value,
-        responsavel: (document.getElementById('responsavel').value.trim() || getCurrentFirstName()),
-        vendedor: document.getElementById('vendedor').value.trim(),
-        responsavelTransportadora: document.getElementById('responsavelTransportadora').value.trim(),
-        canalComunicacao: document.getElementById('canalComunicacao').value.trim(),
-        codigoColeta: document.getElementById('codigoColeta').value.trim(),
-        observacoes: document.getElementById('observacoes').value || '[]'
+        destino: getFieldValue('destino'),
+        documento: getFieldValue('documento'),
+        numeroCotacao: numeroCotacaoValue,
+        valorFrete: parseFloat(getFieldValue('valorFrete')) || null,
+        previsaoEntrega: getFieldValue('previsaoEntrega'),
+        responsavel: (getFieldValue('responsavel') || getCurrentFirstName()),
+        vendedor: getFieldValue('vendedor'),
+        responsavelTransportadora: getFieldValue('responsavelTransportadora'),
+        canalComunicacao: getFieldValue('canalComunicacao'),
+        codigoColeta: getFieldValue('codigoColeta'),
+        observacoes: getFieldValue('observacoes') || '[]'
     };
+
     try {
         const url = editingId ? `${API_URL}/cotacoes/${editingId}` : `${API_URL}/cotacoes`;
         const method = editingId ? 'PUT' : 'POST';
@@ -456,12 +483,20 @@ async function saveCotacao() {
             headers: { 'Content-Type': 'application/json', 'X-Session-Token': sessionToken },
             body: JSON.stringify(payload)
         });
-        if (!response.ok) throw new Error('Erro ao salvar');
+        if (!response.ok) {
+            let errMsg = 'Erro ao salvar';
+            try {
+                const errBody = await response.json();
+                if (errBody && (errBody.error || errBody.message)) errMsg = errBody.error || errBody.message;
+            } catch (_) {}
+            throw new Error(errMsg);
+        }
         await loadCotacoes();
         closeFormModal();
         showMessage(editingId ? 'Cotação atualizada' : 'Cotação registrada', 'success');
     } catch (e) {
-        showMessage('Erro ao salvar cotação!', 'error');
+        console.error('Erro ao salvar cotação:', e);
+        showMessage(e.message || 'Erro ao salvar cotação!', 'error');
     }
 }
 
@@ -490,14 +525,14 @@ function updateFormNavButtons() {
 function viewCotacao(id) {
     const c = cotacoes.find(x => x.id === id);
     if (!c) return;
-    document.getElementById('modalDocumento').textContent = c.documento || c.numeroCotacao || `#${id}`;
+    document.getElementById('modalDocumento').textContent = getDocumento(c) || getNumeroCotacao(c) || `#${id}`;
     const aprovada = c.negocioFechado === true;
     const statusText = aprovada ? 'APROVADA' : 'REPROVADA';
     document.getElementById('info-tab-geral').innerHTML = `<div class="info-section"><h4>Informações Gerais</h4>
         <div class="info-row"><span class="info-label">Código:</span><span class="info-value">${c.codigo || '-'}</span></div>
         <div class="info-row"><span class="info-label">Data:</span><span class="info-value">${formatarData(c.dataCotacao)}</span></div>
-        <div class="info-row"><span class="info-label">Documento:</span><span class="info-value">${c.documento || '-'}</span></div>
-        <div class="info-row"><span class="info-label">Nº Cotação:</span><span class="info-value">${c.numeroCotacao || '-'}</span></div>
+        <div class="info-row"><span class="info-label">Documento:</span><span class="info-value">${getDocumento(c) || '-'}</span></div>
+        <div class="info-row"><span class="info-label">Nº Cotação:</span><span class="info-value">${getNumeroCotacao(c) || '-'}</span></div>
         <div class="info-row"><span class="info-label">Destino:</span><span class="info-value">${c.destino || '-'}</span></div>
         <div class="info-row"><span class="info-label">Responsável:</span><span class="info-value">${c.responsavel || '-'}</span></div>
         <div class="info-row"><span class="info-label">Vendedor:</span><span class="info-value">${c.vendedor || '-'}</span></div>
