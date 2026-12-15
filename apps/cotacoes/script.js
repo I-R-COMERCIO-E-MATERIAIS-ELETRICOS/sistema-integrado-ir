@@ -430,4 +430,107 @@ async function saveCotacao() {
     const destino = document.getElementById('destino').value.trim();
     if (!transportadora) {
         switchFormTab('form-tab-transportadora');
-        showMessage(window.IR ? IR.ERRO_CAMPOS_OBRIGATORIOS : 'Verifique se t
+        showMessage(window.IR ? IR.ERRO_CAMPOS_OBRIGATORIOS : 'Verifique se todas as informações obrigatórias estão preenchidas', 'error');
+        return;
+    }
+    const payload = {
+        dataCotacao: document.getElementById('dataCotacao').value,
+        transportadora,
+        destino,
+        documento: document.getElementById('documento').value.trim(),
+        numeroCotacao: document.getElementById('numeroCotacao').value.trim(),
+        valorFrete: parseFloat(document.getElementById('valorFrete').value) || null,
+        previsaoEntrega: document.getElementById('previsaoEntrega').value,
+        responsavel: (document.getElementById('responsavel').value.trim() || getCurrentFirstName()),
+        vendedor: document.getElementById('vendedor').value.trim(),
+        responsavelTransportadora: document.getElementById('responsavelTransportadora').value.trim(),
+        canalComunicacao: document.getElementById('canalComunicacao').value.trim(),
+        codigoColeta: document.getElementById('codigoColeta').value.trim(),
+        observacoes: document.getElementById('observacoes').value || '[]'
+    };
+    try {
+        const url = editingId ? `${API_URL}/cotacoes/${editingId}` : `${API_URL}/cotacoes`;
+        const method = editingId ? 'PUT' : 'POST';
+        const response = await fetch(url, {
+            method,
+            headers: { 'Content-Type': 'application/json', 'X-Session-Token': sessionToken },
+            body: JSON.stringify(payload)
+        });
+        if (!response.ok) throw new Error('Erro ao salvar');
+        await loadCotacoes();
+        closeFormModal();
+        showMessage(editingId ? 'Cotação atualizada' : 'Cotação registrada', 'success');
+    } catch (e) {
+        showMessage('Erro ao salvar cotação!', 'error');
+    }
+}
+
+// ─── NAVEGAÇÃO DO FORMULÁRIO ─────────────────────────────────────────────────
+const formTabs = ['form-tab-geral', 'form-tab-transportadora', 'form-tab-observacoes'];
+let currentFormTabIndex = 0;
+function switchFormTab(tabId) {
+    document.querySelectorAll('#formModal .tab-content').forEach(t => t.classList.remove('active'));
+    document.querySelectorAll('#formModal .tab-btn').forEach(b => b.classList.remove('active'));
+    document.getElementById(tabId).classList.add('active');
+    currentFormTabIndex = formTabs.indexOf(tabId);
+    const btn = Array.from(document.querySelectorAll('#formModal .tab-btn')).find(b => b.getAttribute('onclick')?.includes(tabId));
+    if (btn) btn.classList.add('active');
+    updateFormNavButtons();
+}
+function nextFormTab() { if (currentFormTabIndex < formTabs.length - 1) switchFormTab(formTabs[currentFormTabIndex + 1]); }
+function previousFormTab() { if (currentFormTabIndex > 0) switchFormTab(formTabs[currentFormTabIndex - 1]); }
+function updateFormNavButtons() {
+    const btnPrev = document.getElementById('btnFormPrevious');
+    const btnNext = document.getElementById('btnFormNext');
+    if (btnPrev) btnPrev.style.display = currentFormTabIndex === 0 ? 'none' : 'inline-block';
+    if (btnNext) btnNext.style.display = currentFormTabIndex === formTabs.length - 1 ? 'none' : 'inline-block';
+}
+
+// ─── MODAL DE VISUALIZAÇÃO ───────────────────────────────────────────────────
+function viewCotacao(id) {
+    const c = cotacoes.find(x => x.id === id);
+    if (!c) return;
+    document.getElementById('modalDocumento').textContent = c.documento || c.numeroCotacao || `#${id}`;
+    const aprovada = c.negocioFechado === true;
+    const statusText = aprovada ? 'APROVADA' : 'REPROVADA';
+    document.getElementById('info-tab-geral').innerHTML = `<div class="info-section"><h4>Informações Gerais</h4>
+        <div class="info-row"><span class="info-label">Código:</span><span class="info-value">${c.codigo || '-'}</span></div>
+        <div class="info-row"><span class="info-label">Data:</span><span class="info-value">${formatarData(c.dataCotacao)}</span></div>
+        <div class="info-row"><span class="info-label">Documento:</span><span class="info-value">${c.documento || '-'}</span></div>
+        <div class="info-row"><span class="info-label">Nº Cotação:</span><span class="info-value">${c.numeroCotacao || '-'}</span></div>
+        <div class="info-row"><span class="info-label">Destino:</span><span class="info-value">${c.destino || '-'}</span></div>
+        <div class="info-row"><span class="info-label">Responsável:</span><span class="info-value">${c.responsavel || '-'}</span></div>
+        <div class="info-row"><span class="info-label">Vendedor:</span><span class="info-value">${c.vendedor || '-'}</span></div>
+        <div class="info-row"><span class="info-label">Status:</span><span class="info-value">${statusText}</span></div>
+    </div>`;
+    document.getElementById('info-tab-transportadora').innerHTML = `<div class="info-section"><h4>Transportadora</h4>
+        <div class="info-row"><span class="info-label">Transportadora:</span><span class="info-value">${c.transportadora || '-'}</span></div>
+        <div class="info-row"><span class="info-label">Resp. Transp.:</span><span class="info-value">${c.responsavelTransportadora || '-'}</span></div>
+        <div class="info-row"><span class="info-label">Canal Comunicação:</span><span class="info-value">${c.canalComunicacao || '-'}</span></div>
+        <div class="info-row"><span class="info-label">Código de Coleta:</span><span class="info-value">${c.codigoColeta || '-'}</span></div>
+        <div class="info-row"><span class="info-label">Valor do Frete:</span><span class="info-value">${c.valorFrete ? formatarMoeda(c.valorFrete) : '-'}</span></div>
+        <div class="info-row"><span class="info-label">Previsão de Entrega:</span><span class="info-value">${c.previsaoEntrega ? formatarData(c.previsaoEntrega) : '-'}</span></div>
+    </div>`;
+    document.getElementById('info-tab-observacoes').innerHTML = `<div class="info-section"><h4>Observações</h4><div class="observacoes-list-view">${renderObsLista(parseObs(c), false)}</div></div>`;
+    currentInfoTabIndex = 0;
+    switchInfoTab('info-tab-geral');
+    document.getElementById('infoModal').classList.add('show');
+}
+function closeInfoModal() { document.getElementById('infoModal').classList.remove('show'); }
+function switchInfoTab(tabId) {
+    document.querySelectorAll('#infoModal .tab-content').forEach(t => t.classList.remove('active'));
+    document.querySelectorAll('#infoModal .tab-btn').forEach(b => b.classList.remove('active'));
+    document.getElementById(tabId)?.classList.add('active');
+    currentInfoTabIndex = infoTabs.indexOf(tabId);
+    const btn = Array.from(document.querySelectorAll('#infoModal .tab-btn')).find(b => b.getAttribute('onclick')?.includes(tabId));
+    if (btn) btn.classList.add('active');
+    updateInfoNavButtons();
+}
+function nextInfoTab() { if (currentInfoTabIndex < infoTabs.length - 1) switchInfoTab(infoTabs[currentInfoTabIndex + 1]); }
+function previousInfoTab() { if (currentInfoTabIndex > 0) switchInfoTab(infoTabs[currentInfoTabIndex - 1]); }
+function updateInfoNavButtons() {
+    const btnPrev = document.getElementById('btnInfoPrevious');
+    const btnNext = document.getElementById('btnInfoNext');
+    if (btnPrev) btnPrev.style.display = currentInfoTabIndex === 0 ? 'none' : 'inline-block';
+    if (btnNext) btnNext.style.display = currentInfoTabIndex === infoTabs.length - 1 ? 'none' : 'inline-block';
+}
